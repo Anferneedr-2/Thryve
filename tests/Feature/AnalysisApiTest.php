@@ -431,4 +431,94 @@ class AnalysisApiTest extends TestCase
 
         $this->assertSame([true, true], [$state['enabled'], $state['agent_ready']]);
     }
+
+    // ---- what the employee learns from their own results -----------------------------------------
+
+    public function test_the_area_to_work_on_appears_only_with_five_scored_chats(): void
+    {
+        foreach ([[4, 1], [3, 1]] as [$daysAgo, $verification]) {
+            $this->analysis($this->ann, [5, 5, 5, 4, $verification], $daysAgo);
+        }
+        $this->analysis($this->ann, [5, 5, 5, 4, 2], 2);
+        $this->assertNull($this->as($this->ann)->getJson('/api/analysis/mine')->json('data.learning.focus'));
+
+        $this->analysis($this->ann, [5, 5, 5, 4, 1], 1);
+        $this->analysis($this->ann, [5, 5, 5, 4, 3], 0);
+        $focus = $this->as($this->ann)->getJson('/api/analysis/mine')->assertOk()->json('data.learning.focus');
+
+        $this->assertSame('verification', $focus['key']);
+        $this->assertSame([1, 1, 2, 1, 3], $focus['recent']); // oldest to newest
+        $this->assertSame([5, 4], [$focus['samples'], $focus['low']]);
+        $this->assertSame([1.6, 2], [$focus['last_five_average'], $focus['goal']]);
+        Http::assertNothingSent();
+    }
+
+    public function test_the_spread_of_scores_ignores_chats_where_an_area_does_not_apply(): void
+    {
+        $this->analysis($this->ann, [4, 3, 2, null, 1]);
+        $this->analysis($this->ann, [4, 4, 4, 3, 2]);
+        $this->analysis($this->ann, [2, 2, 5, 2, 5]);
+
+        $areas = collect($this->as($this->ann)->getJson('/api/analysis/mine')->assertOk()->json('data.learning.areas'))->keyBy('key');
+
+        $this->assertSame([[0, 1, 0, 2, 0], 1, 3], [$areas['clarity']['counts'], $areas['clarity']['low'], $areas['clarity']['applicable']]);
+        $this->assertSame([[0, 1, 1, 0, 0], 1, 2], [$areas['refinement']['counts'], $areas['refinement']['low'], $areas['refinement']['applicable']]);
+        $this->assertSame([[1, 1, 0, 0, 1], 2, 3], [$areas['verification']['counts'], $areas['verification']['low'], $areas['verification']['applicable']]);
+    }
+
+    public function test_each_area_is_compared_with_the_previous_period_only_when_there_were_enough_scores(): void
+    {
+        foreach (range(1, 5) as $i) {
+            $this->analysis($this->ann, [3, 3, 3, 3, 3], 100);
+            $this->analysis($this->ann, [4, 4, 4, 4, 2], 1);
+        }
+        foreach (range(1, 4) as $i) {
+            $this->analysis($this->bob, [3, 3, 3, 3, 3], 100);
+        }
+        $this->analysis($this->bob, [4, 4, 4, 4, 4], 1);
+
+        $mine = collect($this->as($this->ann)->getJson('/api/analysis/mine')->assertOk()->json('data.learning.areas'))->keyBy('key');
+        $theirs = collect($this->as($this->bob)->getJson('/api/analysis/mine')->assertOk()->json('data.learning.areas'))->keyBy('key');
+
+        $this->assertSame([3, 1], [$mine['clarity']['previous_average'], $mine['clarity']['change']]);
+        $this->assertSame([3, -1], [$mine['verification']['previous_average'], $mine['verification']['change']]);
+        $this->assertSame([null, null], [$theirs['clarity']['previous_average'], $theirs['clarity']['change']]); // four earlier chats are too few
+    }
+
+    public function test_topic_scores_are_listed_but_a_topic_with_one_chat_is_not_judged(): void
+    {
+        $writing = AnalysisTopic::orderBy('id')->first();
+        $other = AnalysisTopic::orderBy('id')->skip(1)->first();
+        $this->analysis($this->ann, [5, 5, 5, 5, 5], over: ['topic_ids' => [$writing->id]]);
+        $this->analysis($this->ann, [1, 3, 3, 3, 3], over: ['topic_ids' => [$writing->id]]);
+        $this->analysis($this->ann, [2, 2, 2, 2, 2], over: ['topic_ids' => [$other->id]]);
+
+        $topics = collect($this->as($this->ann)->getJson('/api/analysis/mine')->assertOk()->json('data.learning.topics'))->keyBy('id');
+
+        $this->assertSame([2, 3.8], [$topics[$writing->id]['conversations'], $topics[$writing->id]['average']]);
+        $this->assertSame('clarity', $topics[$writing->id]['weakest_area']['key']);
+        $this->assertSame([1, null], [$topics[$other->id]['conversations'], $topics[$other->id]['weakest_area']]);
+    }
+
+    public function test_a_chat_shows_the_start_of_the_persons_own_first_message_but_never_for_a_deleted_chat(): void
+    {
+        $long = $this->analysis($this->ann, daysAgo: 1);
+        Message::where('conversation_id', $long->conversation_id)->update(['content' => str_repeat('x', 400)]);
+        Message::create(['conversation_id' => $long->conversation_id, 'role' => 'user', 'content' => 'A later message', 'status' => 'ok']);
+        $short = $this->analysis($this->ann, daysAgo: 2);
+        $gone = $this->analysis($this->ann, daysAgo: 3, conv: ['deleted_at' => now()]);
+        $this->analysis($this->bob, daysAgo: 1);
+        Message::where('conversation_id', '!=', $short->conversation_id)->where('conversation_id', '!=', $long->conversation_id)->update(['content' => 'Bob secret message']);
+        Message::where('conversation_id', $gone->conversation_id)->update(['content' => 'My deleted message']);
+
+        $r = $this->as($this->ann)->getJson('/api/analysis/mine')->assertOk();
+        $recent = collect($r->json('data.recent'))->keyBy('conversation_id');
+
+        $this->assertSame(str_repeat('x', 300).'…', $recent[$long->conversation_id]['message']);
+        $this->assertSame('A question', $recent[$short->conversation_id]['message']);
+        $this->assertSame([true, null], [$recent[$gone->conversation_id]['deleted'], $recent[$gone->conversation_id]['message']]);
+        $this->assertNotNull($recent[$short->conversation_id]['scored_at']);
+        $this->assertStringNotContainsString('Bob secret message', $r->getContent());
+        $this->assertStringNotContainsString('My deleted message', $r->getContent());
+    }
 }

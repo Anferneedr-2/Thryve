@@ -5,6 +5,7 @@
 @import './chat.css';
 @import './login.css';
 @import './reports.css';
+@import './scores.css';
 
 @source '../../storage/framework/views/*.php';
 

@@ -25,6 +25,10 @@ final class AnalysisReports
     /** The employee's own page needs fewer, because it is only a hint to that person. */
     public const MIN_SAMPLE_OWN = 5;
 
+    private const RECENT_LIMIT = 30; // scored conversations listed on the person's own page
+
+    private const EXCERPT = 300; // characters of the person's own first message shown beside a score
+
     private const TIP_POOL = 60; // newest results looked at when choosing which tips to show first
 
     private const TIP_LIMIT = 4; // tips shown at the top of the person's own page
@@ -94,19 +98,158 @@ final class AnalysisReports
         $data['recommendations'] = $this->recommendations($data['totals']['conversations'], $data['totals']['average'], $data['dimensions'], ['conversations' => $data['totals']['previous_conversations'], 'average' => $data['totals']['previous_average']],
             $data['topics'], $data['coverage'], self::MIN_SAMPLE_OWN, own: true);
         $data['min_sample'] = self::MIN_SAMPLE_OWN;
-        $names = AnalysisTopic::pluck('name', 'id');
-        $data['recent'] = $this->latest($f)->orderByDesc('c.last_message_at')->limit(20)
-            ->get(['c.id as conversation_id', 'c.title', 'c.last_message_at', 'a.task_label', 'a.topic_ids', 'a.clarity', 'a.context', 'a.specifics', 'a.refinement', 'a.verification', 'a.average', 'a.tip'])
-            ->map(fn ($r) => [
-                'conversation_id' => $r->conversation_id, 'title' => $r->title, 'at' => CarbonImmutable::parse($r->last_message_at, 'UTC')->toIso8601String(), 'task_label' => $r->task_label,
-                'topics' => collect(json_decode($r->topic_ids ?? '[]', true))->map(fn ($id) => $names[$id] ?? 'Removed topic')->values()->all(),
-                'scores' => collect(AnalysisContract::DIMENSIONS)->mapWithKeys(fn ($d) => [$d => $r->{$d} === null ? null : (int) $r->{$d}])->all(),
-                'average' => (float) $r->average, 'tip' => $r->tip,
-            ])->all();
+        $data['recent'] = $this->recent($f);
+        $data['learning'] = $this->learning($f, $data['dimensions']);
         $data['priority_tips'] = $this->priorityTips($f, $data['dimensions']);
         $data['period'] = ['from' => $f->from, 'to' => $f->to];
 
         return $data;
+    }
+
+    /**
+     * The person's newest scored conversations, each with the start of their own first message. A conversation the owner
+     * deleted keeps its score but never shows its text.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function recent(ReportFilters $f): array
+    {
+        $names = AnalysisTopic::pluck('name', 'id');
+        $rows = $this->latest($f)->orderByDesc('c.last_message_at')->orderByDesc('c.id')->limit(self::RECENT_LIMIT)
+            ->get(['c.id as conversation_id', 'c.title', 'c.last_message_at', 'c.deleted_at', 'a.task_label', 'a.topic_ids', 'a.clarity', 'a.context', 'a.specifics', 'a.refinement', 'a.verification', 'a.average', 'a.tip', 'a.analyzed_at']);
+        $messages = $this->firstMessages($rows->whereNull('deleted_at')->pluck('conversation_id')->all());
+
+        return $rows->map(fn ($r) => [
+            'conversation_id' => $r->conversation_id, 'title' => $r->title, 'at' => CarbonImmutable::parse($r->last_message_at, 'UTC')->toIso8601String(), 'task_label' => $r->task_label,
+            'scored_at' => CarbonImmutable::parse($r->analyzed_at, 'UTC')->toIso8601String(), 'deleted' => $r->deleted_at !== null, 'message' => $messages[$r->conversation_id] ?? null,
+            'topics' => collect(json_decode($r->topic_ids ?? '[]', true))->map(fn ($id) => $names[$id] ?? 'Removed topic')->values()->all(),
+            'scores' => collect(AnalysisContract::DIMENSIONS)->mapWithKeys(fn ($d) => [$d => $r->{$d} === null ? null : (int) $r->{$d}])->all(),
+            'average' => (float) $r->average, 'tip' => $r->tip,
+        ])->all();
+    }
+
+    /**
+     * The first thing the person wrote in each conversation, cut to a short excerpt.
+     *
+     * @param  list<int>  $conversationIds
+     * @return array<int, string>
+     */
+    private function firstMessages(array $conversationIds): array
+    {
+        if (! $conversationIds) {
+            return [];
+        }
+        $firstIds = DB::table('messages')->whereIn('conversation_id', $conversationIds)->where('role', 'user')->whereNull('superseded_at')->where('content', '!=', '')
+            ->groupBy('conversation_id')->selectRaw('MIN(id) as id')->pluck('id');
+
+        return DB::table('messages')->whereIn('id', $firstIds)->pluck('content', 'conversation_id')
+            ->map(fn ($text) => mb_strlen(trim($text)) > self::EXCERPT ? rtrim(mb_substr(trim($text), 0, self::EXCERPT)).'…' : trim($text))->all();
+    }
+
+    /**
+     * What the person needs to learn from their own results: how each area's scores spread, how each area changed since the
+     * previous period, the one area to work on first, and how they score by topic. All of it is counted from stored scores.
+     *
+     * @param  list<array{key: string, label: string, average: float|null, samples: int}>  $dimensions
+     * @return array{areas: list<array<string, mixed>>, focus: array<string, mixed>|null, topics: list<array<string, mixed>>}
+     */
+    private function learning(ReportFilters $f, array $dimensions): array
+    {
+        $rows = $this->latest($f)->orderByDesc('c.last_message_at')->orderByDesc('c.id')
+            ->get(['a.clarity', 'a.context', 'a.specifics', 'a.refinement', 'a.verification', 'a.average', 'a.topic_ids']);
+        $previous = $this->previousAreas($f);
+
+        $areas = [];
+        foreach (AnalysisContract::DIMENSIONS as $d) {
+            $values = $rows->pluck($d)->filter(fn ($v) => $v !== null)->map(fn ($v) => (int) $v);
+            $counts = array_fill(1, 5, 0);
+            foreach ($values as $v) {
+                $counts[$v]++;
+            }
+            $average = $values->isEmpty() ? null : round($values->avg(), 2);
+            $areas[] = [
+                'key' => $d, 'label' => self::LABELS[$d], 'average' => $average, 'previous_average' => $previous[$d],
+                'change' => $average !== null && $previous[$d] !== null ? round($average - $previous[$d], 2) : null,
+                'counts' => array_values($counts), 'applicable' => $values->count(), 'low' => $counts[1] + $counts[2],
+            ];
+        }
+
+        return ['areas' => $areas, 'focus' => $this->focus($rows, $dimensions), 'topics' => $this->topicScores($rows)];
+    }
+
+    /**
+     * Each area's average over the same length of time just before the selected dates. An area with too few scores then has none.
+     *
+     * @return array<string, float|null>
+     */
+    private function previousAreas(ReportFilters $f): array
+    {
+        $days = CarbonImmutable::parse($f->from)->diffInDays(CarbonImmutable::parse($f->to)) + 1;
+        $to = CarbonImmutable::parse($f->from)->subDay()->toDateString();
+        $from = CarbonImmutable::parse($to)->subDays($days - 1)->toDateString();
+        $rows = $this->latest(new ReportFilters($from, $to, $f->userId, $f->departmentId))->get(['a.clarity', 'a.context', 'a.specifics', 'a.refinement', 'a.verification']);
+
+        return collect(AnalysisContract::DIMENSIONS)->mapWithKeys(function ($d) use ($rows) {
+            $values = $rows->pluck($d)->filter(fn ($v) => $v !== null);
+
+            return [$d => $values->count() >= self::MIN_SAMPLE_OWN ? round($values->avg(), 2) : null];
+        })->all();
+    }
+
+    /**
+     * The area to work on first: the lowest average among areas with enough scores. None until there is enough to judge.
+     *
+     * @param  list<array{key: string, label: string, average: float|null, samples: int}>  $dimensions
+     * @return array<string, mixed>|null
+     */
+    private function focus($rows, array $dimensions): ?array
+    {
+        $eligible = array_values(array_filter($dimensions, fn ($d) => $d['average'] !== null && $d['samples'] >= self::MIN_SAMPLE_OWN));
+        if (! $eligible) {
+            return null;
+        }
+        usort($eligible, fn ($a, $b) => $a['average'] <=> $b['average']);
+        $area = $eligible[0];
+        $newestFirst = $rows->pluck($area['key'])->filter(fn ($v) => $v !== null)->map(fn ($v) => (int) $v)->values();
+
+        return [
+            'key' => $area['key'], 'label' => $area['label'], 'average' => $area['average'], 'samples' => $area['samples'],
+            'low' => $newestFirst->filter(fn ($v) => $v <= 2)->count(),
+            'recent' => $newestFirst->take(6)->reverse()->values()->all(),
+            'last_five_average' => round($newestFirst->take(5)->avg(), 2),
+            'goal' => min(5, (int) floor($area['average']) + 1),
+        ];
+    }
+
+    /**
+     * Average score per topic, best first. A topic with a single conversation is listed but not judged: it has no weakest area.
+     *
+     * @return list<array{id: int, name: string, conversations: int, average: float, weakest_area: array{key: string, label: string, average: float}|null}>
+     */
+    private function topicScores($rows): array
+    {
+        $names = AnalysisTopic::pluck('name', 'id');
+        $byTopic = [];
+        foreach ($rows as $r) {
+            foreach (json_decode($r->topic_ids ?? '[]', true) ?: [] as $id) {
+                $byTopic[$id][] = $r;
+            }
+        }
+
+        return collect($byTopic)->map(function ($chats, $id) use ($names) {
+            $chats = collect($chats);
+            $weakest = null;
+            if ($chats->count() >= 2) {
+                $per = collect(AnalysisContract::DIMENSIONS)->map(function ($d) use ($chats) {
+                    $values = $chats->pluck($d)->filter(fn ($v) => $v !== null);
+
+                    return $values->isEmpty() ? null : ['key' => $d, 'label' => self::LABELS[$d], 'average' => round($values->avg(), 2)];
+                })->filter()->sortBy('average')->first();
+                $weakest = $per ?: null;
+            }
+
+            return ['id' => (int) $id, 'name' => $names[$id] ?? 'Removed topic', 'conversations' => $chats->count(), 'average' => round($chats->avg('average'), 2), 'weakest_area' => $weakest];
+        })->sortBy([['average', 'desc'], ['name', 'asc']])->values()->all();
     }
 
     /**
