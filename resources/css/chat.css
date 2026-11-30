@@ -269,6 +269,23 @@ button.cw-chip{cursor:pointer}
 .cw-approval dt{font-weight:600}
 .cw-approval dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .cw-approval-btns{display:flex;gap:8px;flex-wrap:wrap}
+.cw-email{padding:14px}
+.cw-email-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.cw-email-badge{display:inline-flex;align-items:center;gap:7px;font-weight:700;color:var(--sl-heading);font-size:14px}
+.cw-email-badge .ic{width:16px;height:16px;color:var(--sl-accent)}
+.cw-email-app{font-size:12.5px;color:var(--sl-muted)}
+.cw-email-paper{position:relative;background:var(--surface);border:1px solid var(--sl-line);border-radius:12px;overflow:hidden}
+.cw-email-fields{margin:0;padding:4px 14px;display:grid}
+.cw-email-fields>div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--sl-line);font-size:13.5px}
+.cw-email-fields dt{color:var(--sl-muted);font-weight:600}
+.cw-email-fields dd{margin:0;color:var(--sl-heading);overflow-wrap:anywhere}
+.cw-email-subject{font-weight:700}
+.cw-email-body{padding:14px 14px 40px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px;line-height:1.6;color:var(--sl-heading);max-height:320px;overflow:auto}
+.cw-email-copy{position:absolute;right:10px;bottom:10px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--sl-line);background:var(--surface);color:var(--sl-muted);border-radius:999px;padding:4px 10px;font-size:12.5px;cursor:pointer}
+.cw-email-copy:hover{color:var(--sl-accent);border-color:var(--sl-accent)}
+.cw-email-copy .ic{width:14px;height:14px}
+.cw-email-note{margin:10px 0 10px!important;font-size:13px;color:var(--sl-muted)}
+@media (max-width:520px){.cw-email-fields>div{grid-template-columns:56px minmax(0,1fr)}}
 .cw-mention{position:absolute;left:8px;right:8px;bottom:calc(100% + 8px);z-index:20;margin:0;padding:6px;list-style:none;background:var(--surface);border:1.5px solid var(--field-border);border-radius:20px;box-shadow:var(--sh-md);max-height:260px;overflow:auto}
 .cw-mention li{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:14px;cursor:pointer}
 .cw-mention li.on,.cw-mention li:hover{background:var(--blue-100)}

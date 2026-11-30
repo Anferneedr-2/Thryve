@@ -26,7 +26,12 @@ final class ActionSummary
             $where = ' in '.self::clean((string) $arguments['owner']).'/'.self::clean((string) $arguments['repo']);
         }
         $parts = [];
+        // An email or a titled item is named by its subject or title; its text is shown on the card, not repeated in this line.
+        $named = isset($arguments['subject']) || isset($arguments['title']);
         foreach (self::SHOWN as $key => $label) {
+            if ($named && in_array($key, ['body', 'text'], true)) {
+                continue;
+            }
             if (isset($arguments[$key]) && is_scalar($arguments[$key]) && (string) $arguments[$key] !== '') {
                 $value = mb_substr(self::clean((string) $arguments[$key]), 0, 60);
                 $parts[] = str_ends_with($label, '#') ? $label.$value : $label.' "'.$value.'"';
@@ -48,6 +53,7 @@ final class ActionSummary
 
             return $line === '' ? 'Done.' : mb_substr($line, 0, 200);
         }
+        $link = self::link($data);
         $done = match (true) {
             ($data['sent'] ?? false) === true => 'Sent.',
             ($data['trashed'] ?? false) === true => 'Moved to the trash.',
@@ -60,13 +66,43 @@ final class ActionSummary
                 break;
             }
         }
+
+        return $link !== null ? $done.' Open it: '.$link : $done;
+    }
+
+    /**
+     * The same outcome for the chat line, written as Markdown: only what the change line does not already say ("Sent.", "Moved to
+     * the trash."), then a short "Open it" link instead of the long address. Empty when there is nothing to add.
+     */
+    public static function chatOutcome(string $text): string
+    {
+        $data = json_decode(trim($text), true);
+        if (! is_array($data)) {
+            $line = self::clean($text);
+
+            return $line === '' ? '' : mb_substr($line, 0, 200);
+        }
+        $done = match (true) {
+            ($data['sent'] ?? false) === true => 'Sent.',
+            ($data['trashed'] ?? false) === true => 'Moved to the trash.',
+            ($data['deleted'] ?? false) === true => 'Deleted.',
+            default => '',
+        };
+        $link = self::link($data);
+
+        return trim($done.($link !== null ? ' [Open it ↗]('.$link.')' : ''));
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private static function link(array $data): ?string
+    {
         foreach (self::LINKS as $key) {
-            if (isset($data[$key]) && is_string($data[$key]) && preg_match('#^https://\S+$#', $data[$key])) {
-                return $done.' Open it: '.$data[$key];
+            if (isset($data[$key]) && is_string($data[$key]) && preg_match('#^https://[^\s<>()]+$#', $data[$key])) {
+                return $data[$key];
             }
         }
 
-        return $done;
+        return null;
     }
 
     /** "google_gmail_send_draft" becomes "Send draft"; GitHub's "issue_write" with method "create" becomes "Create issue". */

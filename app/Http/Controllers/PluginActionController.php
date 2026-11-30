@@ -39,11 +39,13 @@ class PluginActionController extends Controller
             return Api::error('not_pending', 'This change is no longer waiting for your approval.', 409);
         }
 
-        [$status, $result] = $this->run($action);
+        [$status, $result, $chatLine] = $this->run($action);
         $summary = $result !== '' ? $result : 'Done.';
         $action->update(['status' => $status, 'executed_at' => now(), 'result_summary' => mb_substr($summary, 0, 250), 'arguments' => null, 'arguments_hash' => null]);
         Audit::log('plugin.'.$action->app_slug.'.'.($status === 'done' ? 'approved' : 'approve_failed'), $user, null, ['tool' => $action->tool, 'action_id' => $action->id, 'status' => $status]);
-        $message = $this->note($action, $status === 'done' ? "Done in {$this->label($action)} (you approved it): {$action->summary}. {$summary}" : "Not done in {$this->label($action)}: {$action->summary}. {$summary}");
+        $message = $this->note($action, $status === 'done'
+            ? rtrim("**Done in {$this->label($action)}** (you approved it): {$action->summary}. {$chatLine}")
+            : "**Not done in {$this->label($action)}**: {$action->summary}. {$summary}");
 
         return Api::ok(['action' => $action->fresh()->present(), 'message' => $message]);
     }
@@ -59,7 +61,7 @@ class PluginActionController extends Controller
         Audit::log('plugin.'.$action->app_slug.'.denied', $user, null, ['tool' => $action->tool, 'action_id' => $action->id]);
         $message = $this->note($action, $action->kind === 'access'
             ? "{$this->label($action)} was not allowed to show it (you said no)."
-            : "Not done in {$this->label($action)} (you said no): {$action->summary}.");
+            : "**Not done in {$this->label($action)}** (you said no): {$action->summary}.");
 
         return Api::ok(['action' => $action->fresh()->present(), 'message' => $message]);
     }
@@ -142,28 +144,28 @@ class PluginActionController extends Controller
         return Api::ok(['action' => $action->fresh()->present(), 'message' => null, 'retry' => true]);
     }
 
-    /** @return array{0: string, 1: string} the final status and a one-line result */
+    /** @return array{0: string, 1: string, 2: string} the final status, a one-line result, and what the chat line adds (Markdown) */
     private function run(PluginAction $action): array
     {
         $provider = PluginRegistry::find($action->app_slug);
         $label = $this->label($action);
         $connection = PluginConnection::active()->where('user_id', $action->user_id)->where('app_slug', $action->app_slug)->first();
         if (! $provider || ! $connection) {
-            return ['failed', "{$label} is not connected any more. Connect it again on the Plugins page."];
+            return ['failed', "{$label} is not connected any more. Connect it again on the Plugins page.", ''];
         }
         try {
             $result = $provider->callTool($connection, $action->tool, (array) $action->arguments, false);
         } catch (PluginAuthFailed) {
             $connection->update(['status' => 'needs_reconnect']);
 
-            return ['failed', "{$label} refused your login. Connect it again on the Plugins page."];
+            return ['failed', "{$label} refused your login. Connect it again on the Plugins page.", ''];
         } catch (PluginCallFailed $e) {
-            return ['failed', $e->getMessage()];
+            return ['failed', $e->getMessage(), ''];
         }
         $connection->update(['last_used_at' => now()]);
         $line = trim((string) preg_replace('/\s+/', ' ', $result['text']));
 
-        return $result['is_error'] ? ['failed', "{$label} reported an error: ".mb_substr($line, 0, 150)] : ['done', ActionSummary::outcome($result['text'])];
+        return $result['is_error'] ? ['failed', "{$label} reported an error: ".mb_substr($line, 0, 150), ''] : ['done', ActionSummary::outcome($result['text']), ActionSummary::chatOutcome($result['text'])];
     }
 
     private function label(PluginAction $action): string

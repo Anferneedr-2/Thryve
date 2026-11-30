@@ -23,4 +23,18 @@ class ActionSummaryTest extends TestCase
         $this->assertSame('Done.', ActionSummary::outcome('{"id":"r88","viewUrl":"javascript:alert(1)"}'));
         $this->assertSame('Issue created.', ActionSummary::outcome("Issue\ncreated."));
     }
+
+    public function test_an_email_is_named_by_its_subject_and_its_text_stays_on_the_card(): void
+    {
+        $this->assertSame('Create draft: subject "Rent reminder", to "ann@example.com"',
+            ActionSummary::for('google_gmail_create_draft', ['subject' => 'Rent reminder', 'to' => 'ann@example.com', 'body' => 'Hi, this is a friendly reminder.']));
+    }
+
+    public function test_the_chat_line_gets_a_short_open_link_instead_of_the_long_address(): void
+    {
+        $this->assertSame('[Open it ↗](https://mail.google.com/mail/?authuser=a#all?compose=thread-f:1%2Bmsg)',
+            ActionSummary::chatOutcome('{"id":"r88","viewUrl":"https://mail.google.com/mail/?authuser=a#all?compose=thread-f:1%2Bmsg"}'));
+        $this->assertSame('Sent.', ActionSummary::chatOutcome('{"sent":true,"id":"1a2"}'));
+        $this->assertSame('', ActionSummary::chatOutcome('{"id":"x","viewUrl":"https://evil.test/a)(b"}'));
+    }
 }
