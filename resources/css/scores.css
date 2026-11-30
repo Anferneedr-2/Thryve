@@ -56,9 +56,9 @@ html[data-theme="dark"] .ms{--d1:#d9922b;--d2:#8a6a2a;--d3:#3a4863;--d4:#4a64b8;
 /* Step 2: patterns */
 .ms-insight{display:flex;gap:12px;align-items:start;background:var(--amber-50);border:1px solid var(--amber-200);border-radius:16px;padding:14px 18px;margin-bottom:18px;color:var(--sl-heading);font-size:15px}
 .ms-insight.good{background:var(--green-50);border-color:var(--green-200)}
-.ms-pr{display:grid;grid-template-columns:120px minmax(0,1fr) 190px;gap:6px 18px;align-items:center;padding:12px 0;border-bottom:1px solid var(--sl-line)}
+.ms-pr{display:grid;grid-template-columns:240px minmax(0,1fr) 190px;gap:6px 18px;align-items:center;padding:12px 0;border-bottom:1px solid var(--sl-line)}
 .ms-pr:last-of-type{border-bottom:0}
-.ms-pr .nm{font:700 16px var(--font-display);color:var(--sl-heading)}
+.ms-pr .nm{font:700 16px var(--font-display);color:var(--sl-heading);white-space:nowrap}
 .ms-pr.top .nm::after{content:"Most repeated";margin-left:8px;font:700 11px var(--font-display);letter-spacing:.06em;text-transform:uppercase;color:var(--amber-700);background:var(--amber-50);border:1px solid var(--amber-200);border-radius:var(--r-pill);padding:2px 8px;vertical-align:2px}
 .ms-dist{display:flex;height:16px;border-radius:var(--r-pill);overflow:hidden;background:var(--slate-200);gap:2px}
 .ms-dist i{display:block;height:100%}
