@@ -1,6 +1,6 @@
 import Icon from '../Icon';
 import { Skeleton } from '../ui/Feedback';
-import { fmt, sizeText } from './chatUtil';
+import { fmt, sizeText, splitFileName } from './chatUtil';
 import AgentAvatar from './AgentAvatar';
 
 // The right panel: today's tokens, the files in this chat, and a few words about the assistant. Hidden until opened.
@@ -34,13 +34,16 @@ export default function DetailsPanel({ usage, agent, agents, messages, onClose, 
                 <h2 id="cw-d-files" className="cw-h">Files in this chat</h2>
                 {files.length === 0 ? <p className="muted small">No files yet.</p> : (
                     <ul className="cw-files">
-                        {files.map((a) => (
-                            <li key={a.id}>
-                                <span className="fi"><Icon name="file" /></span>
-                                <span className="nm"><b>{a.name}</b><small>{sizeText(a.size)}</small></span>
-                                <a className="dl" href={`/api/attachments/${a.id}/download`} download aria-label={`Download ${a.name}`}><Icon name="download" /></a>
-                            </li>
-                        ))}
+                        {files.map((a) => {
+                            const { base, ext } = splitFileName(a.name);
+                            return (
+                                <li key={a.id}>
+                                    <span className="fi"><Icon name="file" /></span>
+                                    <span className="nm"><b title={a.name}><span className="base">{base}</span><span className="ext">{ext}</span></b><small>{sizeText(a.size)}</small></span>
+                                    <a className="dl" href={`/api/attachments/${a.id}/download`} download aria-label={`Download ${a.name}`}><Icon name="download" /></a>
+                                </li>
+                            );
+                        })}
                     </ul>
                 )}
             </section>
@@ -49,7 +52,7 @@ export default function DetailsPanel({ usage, agent, agents, messages, onClose, 
                 <section aria-labelledby="cw-d-about">
                     <h2 id="cw-d-about" className="cw-h">About this assistant</h2>
                     <div className="cw-about">
-                        <div className="top"><AgentAvatar agent={agent} agents={agents} /><b>{agent.name}</b></div>
+                        <div className="top"><AgentAvatar agent={agent} agents={agents} /><b title={agent.name}>{agent.name}</b></div>
                         <p>{agent.description || 'Ask it for help with everyday office work: writing, summarizing, planning and explaining.'}</p>
                     </div>
                 </section>

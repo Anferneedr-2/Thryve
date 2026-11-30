@@ -3,6 +3,12 @@ import { useEffect, useState } from 'react';
 export const fmt = (n) => Number(n).toLocaleString();
 export const sizeText = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 export const extOf = (name) => (name.split('.').pop() || '').toLowerCase();
+// A file name in two parts, so a long one can be shortened in the middle and keep its extension: "report.final.pdf" is
+// "report.final" and ".pdf". A name with no real extension (none, or an odd long one after the last dot) stays whole.
+export function splitFileName(name = '') {
+    const dot = name.lastIndexOf('.');
+    return dot > 0 && name.length - dot <= 9 ? { base: name.slice(0, dot), ext: name.slice(dot) } : { base: name, ext: '' };
+}
 export const firstName = (name = '') => name.trim().split(/\s+/)[0] || '';
 
 // "12 min", "2 h", "Yesterday", "Mon", "Nov 12": short and easy to scan in a list.
