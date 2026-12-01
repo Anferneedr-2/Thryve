@@ -200,6 +200,7 @@ class ConversationAnalyzer
         $this->store($key, $base + [
             'status' => ConversationAnalysis::VALID, 'error' => null, 'attempts' => $attempts, 'request_id' => $ref, 'analyzed_at' => now(), 'next_retry_at' => null,
             'task_label' => $reply['task_label'], 'topic_ids' => $reply['topic_ids'], 'tip' => $reply['tip'],
+            'original_prompt' => $reply['original_prompt'], 'improved_prompt' => $reply['improved_prompt'], 'prompt_explanation' => $reply['prompt_explanation'],
             'clarity' => $sum['scores']['clarity'], 'context' => $sum['scores']['context'], 'specifics' => $sum['scores']['specifics'],
             'refinement' => $sum['scores']['refinement'], 'verification' => $sum['scores']['verification'],
             'dimensions_scored' => $sum['dimensions_scored'], 'average' => $sum['average'],

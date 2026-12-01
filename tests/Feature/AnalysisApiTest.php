@@ -353,6 +353,22 @@ class AnalysisApiTest extends TestCase
         $this->assertEquals(90, CarbonImmutable::parse($r->json('data.period.from'))->diffInDays(CarbonImmutable::parse($r->json('data.period.to'))) + 1);
     }
 
+    public function test_the_own_scores_page_carries_the_prompt_rewrite_when_the_analysis_has_one(): void
+    {
+        $this->analysis($this->ann, [4, 4, 4, 4, 4], over: ['original_prompt' => 'write email', 'improved_prompt' => 'Write a friendly follow-up email.', 'prompt_explanation' => 'It names the tone.']);
+
+        $r = $this->as($this->ann)->getJson('/api/analysis/mine')->assertOk();
+
+        $this->assertSame(['original' => 'write email', 'improved' => 'Write a friendly follow-up email.', 'explanation' => 'It names the tone.'], $r->json('data.recent.0.rewrite'));
+    }
+
+    public function test_an_analysis_without_a_rewrite_shows_none(): void
+    {
+        $this->analysis($this->ann, [4, 4, 4, 4, 4]);
+
+        $this->assertNull($this->as($this->ann)->getJson('/api/analysis/mine')->json('data.recent.0.rewrite'));
+    }
+
     public function test_the_own_scores_page_ignores_any_person_id_in_the_request(): void
     {
         $this->analysis($this->bob, [1, 1, 1, 1, 1], over: ['task_label' => 'Bob private task']);

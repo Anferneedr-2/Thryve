@@ -116,7 +116,7 @@ final class AnalysisReports
     {
         $names = AnalysisTopic::pluck('name', 'id');
         $rows = $this->latest($f)->orderByDesc('c.last_message_at')->orderByDesc('c.id')->limit(self::RECENT_LIMIT)
-            ->get(['c.id as conversation_id', 'c.title', 'c.last_message_at', 'c.deleted_at', 'a.task_label', 'a.topic_ids', 'a.clarity', 'a.context', 'a.specifics', 'a.refinement', 'a.verification', 'a.average', 'a.tip', 'a.analyzed_at']);
+            ->get(['c.id as conversation_id', 'c.title', 'c.last_message_at', 'c.deleted_at', 'a.task_label', 'a.topic_ids', 'a.clarity', 'a.context', 'a.specifics', 'a.refinement', 'a.verification', 'a.average', 'a.tip', 'a.original_prompt', 'a.improved_prompt', 'a.prompt_explanation', 'a.analyzed_at']);
         $messages = $this->firstMessages($rows->whereNull('deleted_at')->pluck('conversation_id')->all());
 
         return $rows->map(fn ($r) => [
@@ -125,6 +125,7 @@ final class AnalysisReports
             'topics' => collect(json_decode($r->topic_ids ?? '[]', true))->map(fn ($id) => $names[$id] ?? 'Removed topic')->values()->all(),
             'scores' => collect(AnalysisContract::DIMENSIONS)->mapWithKeys(fn ($d) => [$d => $r->{$d} === null ? null : (int) $r->{$d}])->all(),
             'average' => (float) $r->average, 'tip' => $r->tip,
+            'rewrite' => $r->improved_prompt === null ? null : ['original' => $r->original_prompt, 'improved' => $r->improved_prompt, 'explanation' => $r->prompt_explanation],
         ])->all();
     }
 

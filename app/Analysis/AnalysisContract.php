@@ -20,6 +20,9 @@ final class AnalysisContract
 
     public const MAX_TIP = 200;
 
+    /** Optional parts of a valid reply: the person's prompt, a better version of it, and why it is better. Maximum characters each. */
+    public const REWRITE_LIMITS = ['original_prompt' => 2000, 'improved_prompt' => 2500, 'prompt_explanation' => 800];
+
     public const MAX_TOPICS = 3;
 
     /** What the agent may say when it cannot assess a conversation. */
@@ -116,7 +119,7 @@ final class AnalysisContract
      * Check the agent's reply. Returns a valid result or an unassessable result; anything else throws.
      *
      * @param  list<int>  $allowedTopicIds  the topic IDs that were sent in the request
-     * @return array{status: 'valid', task_label: string, topic_ids: list<int>, scores: array<string, int>, tip: string}|array{status: 'unassessable', detail: string}
+     * @return array{status: 'valid', task_label: string, topic_ids: list<int>, scores: array<string, int>, tip: string, original_prompt: ?string, improved_prompt: ?string, prompt_explanation: ?string}|array{status: 'unassessable', detail: string}
      *
      * @throws AnalysisInvalid
      */
@@ -172,7 +175,27 @@ final class AnalysisContract
             throw new AnalysisInvalid('bad_tip');
         }
 
-        return ['status' => 'valid', 'task_label' => $label, 'topic_ids' => array_values($topics), 'scores' => $clean, 'tip' => $tip];
+        // The rewrite is a bonus. A missing, wrong-typed or oversized part is dropped; it never costs the person their scores.
+        $rewrite = [];
+        foreach (self::REWRITE_LIMITS as $field => $max) {
+            $rewrite[$field] = self::longText($data[$field] ?? null, $max);
+        }
+        if ($rewrite['improved_prompt'] === null) {
+            $rewrite = array_fill_keys(array_keys(self::REWRITE_LIMITS), null); // an explanation with no rewrite means nothing
+        }
+
+        return ['status' => 'valid', 'task_label' => $label, 'topic_ids' => array_values($topics), 'scores' => $clean, 'tip' => $tip] + $rewrite;
+    }
+
+    /** Text that may run over several lines. Line breaks are kept; empty, non-text or too long values become null. */
+    private static function longText(mixed $v, int $max): ?string
+    {
+        if (! is_string($v)) {
+            return null;
+        }
+        $v = trim(str_replace(["\r\n", "\r"], "\n", $v));
+
+        return $v === '' || mb_strlen($v) > $max ? null : $v;
     }
 
     private static function shortText(mixed $v, int $max): ?string
