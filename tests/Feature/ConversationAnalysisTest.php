@@ -101,6 +101,22 @@ class ConversationAnalysisTest extends TestCase
 
     // ---- storing a result ------------------------------------------------------------------------
 
+    public function test_the_prompt_rewrite_from_the_report_agent_is_stored_with_the_scores(): void
+    {
+        $this->agentAnswers(fn (array $p) => json_encode([
+            'request_ref' => $p['request_ref'], 'rubric_version' => 'v1', 'task_label' => 'Draft email', 'topic_ids' => [$p['topics'][0]['id']],
+            'scores' => ['clarity' => 4, 'context' => 3, 'specifics' => 5, 'refinement' => 2, 'verification' => 1], 'tip' => 'Say the tone.',
+            'original_prompt' => 'write email', 'improved_prompt' => 'Write a friendly follow-up email.', 'prompt_explanation' => 'It names the tone.',
+        ]));
+        $this->conversation(['write email', 'shorter']);
+
+        $this->analyze();
+
+        $a = ConversationAnalysis::sole();
+        $this->assertSame(['write email', 'Write a friendly follow-up email.', 'It names the tone.'], [$a->original_prompt, $a->improved_prompt, $a->prompt_explanation]);
+        $this->assertSame('Say the tone.', $a->tip);
+    }
+
     public function test_a_finished_conversation_is_analyzed_and_stored(): void
     {
         $this->agentAnswers();

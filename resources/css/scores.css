@@ -98,6 +98,12 @@ html[data-theme="dark"] .ms{--d1:#d9922b;--d2:#8a6a2a;--d3:#3a4863;--d4:#4a64b8;
 .ms-tipbox{background:var(--blue-50);border:1px solid var(--blue-200);border-radius:16px;padding:14px 18px}
 .ms-tipbox b{display:block;font:700 12px var(--font-display);letter-spacing:.07em;text-transform:uppercase;color:var(--blue-600);margin-bottom:2px}
 .ms-tipbox p{color:var(--sl-heading);font-size:16px}
+.ms-prompt{border:1px solid var(--field-border);border-radius:16px;padding:14px 18px;display:grid;gap:12px}
+.ms-better small{display:block;font:700 12px var(--font-display);letter-spacing:.07em;text-transform:uppercase;color:var(--blue-600);margin-bottom:6px}
+.ms-better-text{border-left:3px solid var(--brand);background:var(--slate-50);border-radius:0 12px 12px 0;padding:10px 14px;color:var(--sl-heading);font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ms-better-why{margin-top:10px;color:var(--sl-heading);font-size:15px}
+.ms-better-text{color:#000}
+html[data-theme="dark"] .ms-better-text{color:#f8fafc}
 .ms-cmp{width:100%;border-collapse:collapse;font-size:14.5px}
 .ms-cmp th,.ms-cmp td{padding:8px 6px;text-align:left;border-bottom:1px solid var(--sl-line);color:var(--sl-heading)}
 .ms-cmp th{font:700 12px var(--font-display);letter-spacing:.07em;text-transform:uppercase;color:var(--sl-muted)}

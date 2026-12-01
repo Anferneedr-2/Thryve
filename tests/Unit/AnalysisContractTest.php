@@ -128,7 +128,33 @@ class AnalysisContractTest extends TestCase
     {
         $r = AnalysisContract::parse($this->reply(['average' => 5.0, 'overall' => 5, 'reasons' => ['clarity' => 'x'], 'note' => 'hi']), self::REF, [4, 9]);
 
-        $this->assertSame(['status', 'task_label', 'topic_ids', 'scores', 'tip'], array_keys($r));
+        $this->assertSame(['status', 'task_label', 'topic_ids', 'scores', 'tip', 'original_prompt', 'improved_prompt', 'prompt_explanation'], array_keys($r));
+    }
+
+    public function test_the_prompt_rewrite_is_kept_when_present_and_empty_when_absent(): void
+    {
+        $none = AnalysisContract::parse($this->reply(), self::REF, [4, 9]);
+        $this->assertNull($none['original_prompt']);
+        $this->assertNull($none['improved_prompt']);
+        $this->assertNull($none['prompt_explanation']);
+
+        $r = AnalysisContract::parse($this->reply(['original_prompt' => 'write email', 'improved_prompt' => "Write a friendly follow-up email.\r\nKeep it under 100 words.", 'prompt_explanation' => 'It names the tone and length.']), self::REF, [4, 9]);
+        $this->assertSame('write email', $r['original_prompt']);
+        $this->assertSame("Write a friendly follow-up email.\nKeep it under 100 words.", $r['improved_prompt']);
+        $this->assertSame('It names the tone and length.', $r['prompt_explanation']);
+    }
+
+    public function test_a_bad_rewrite_is_dropped_without_rejecting_the_scores(): void
+    {
+        $tooLong = AnalysisContract::parse($this->reply(['improved_prompt' => str_repeat('a', 2501), 'prompt_explanation' => 'Why', 'original_prompt' => 'x']), self::REF, [4, 9]);
+        $this->assertSame('valid', $tooLong['status']);
+        $this->assertNull($tooLong['improved_prompt']);
+        $this->assertNull($tooLong['prompt_explanation'], 'an explanation without a rewrite is not kept');
+
+        $wrongType = AnalysisContract::parse($this->reply(['improved_prompt' => ['a'], 'tip' => 'Be specific.']), self::REF, [4, 9]);
+        $this->assertSame('valid', $wrongType['status']);
+        $this->assertNull($wrongType['improved_prompt']);
+        $this->assertSame('Be specific.', $wrongType['tip']);
     }
 
     // ---- what gets stored ------------------------------------------------------------------------

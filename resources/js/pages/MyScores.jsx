@@ -238,9 +238,6 @@ function ChatDetail({ chat, recent, enough, navigate }) {
                 <span className="total">{f1(chat.average)} <small>/ 5</small></span>
             </div>
         </div>
-        {chat.deleted || !chat.message
-            ? <div className="ms-msg gone"><small>Your message</small>{chat.deleted ? 'Not shown. You deleted this chat. Its score is kept.' : 'Not available.'}</div>
-            : <div className="ms-msg"><small>Your message</small>“{chat.message}”</div>}
         <div>
             {AREAS.map((k) => {
                 const v = chat.scores[k];
@@ -251,9 +248,19 @@ function ChatDetail({ chat, recent, enough, navigate }) {
                 </div>;
             })}
         </div>
+        <div className="ms-prompt">
+            {chat.deleted || !chat.message
+                ? <div className="ms-msg gone"><small>Your message</small>{chat.deleted ? 'Not shown. You deleted this chat. Its score is kept.' : 'Not available.'}</div>
+                : <div className="ms-msg"><small>Your message</small>“{chat.message}”</div>}
+            {chat.rewrite && !chat.deleted && <div className="ms-better">
+                <small>A stronger version of your prompt</small>
+                <p className="ms-better-text">{chat.rewrite.improved}</p>
+                {chat.rewrite.explanation && <p className="ms-better-why"><strong>Why it works better:</strong> {chat.rewrite.explanation}</p>}
+            </div>}
+        </div>
         {miss && chat.scores[miss] <= 3 && <div className="ms-level miss"><b>What was missing</b>{WHAT_WAS_MISSING[miss]}</div>}
-        {miss && chat.scores[miss] < 5 && <div className="ms-level next"><b>To score {chat.scores[miss] + 1} in {LABEL[miss]}</b>{RUBRIC[miss][chat.scores[miss] + 1]}</div>}
         <div className="ms-tipbox"><b>Tip for this chat</b><p>{chat.tip}</p></div>
+        {miss && chat.scores[miss] < 5 && <div className="ms-level next"><b>To score {chat.scores[miss] + 1} in {LABEL[miss]}</b>{RUBRIC[miss][chat.scores[miss] + 1]}</div>}
         {enough && best && best.average > chat.average && <Compare chat={chat} best={best} topic={shared(best)} />}
         {enough && best && best.average <= chat.average && <p className="ms-note"><b>This is your best {shared(best)} chat so far.</b> Use it as your example for the next one.</p>}
         {!chat.deleted && <div><Button size="sm" onClick={() => navigate(`/chat/${chat.conversation_id}`)}>Open this chat</Button></div>}
